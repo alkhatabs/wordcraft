@@ -8,6 +8,8 @@ use wasm_bindgen::JsCast as _;
 use wordcraft_engine::Session;
 use wordcraft_ui_egui::{Inbox, Services, WordApp};
 
+use crate::bridge;
+
 const DOC_EXTS: &[&str] = &["docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "rtf", "txt", "md", "html", "htm", "tex", "json"];
 const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp"];
 const RECIPIENT_EXTS: &[&str] = &["csv", "tsv", "txt"];
@@ -48,9 +50,18 @@ pub fn start() {
                         log::error!("pasting pictures is unavailable: {e}");
                     }
                     let doc = if query().contains("sample") { wordcraft_engine::sample::sample_document() } else { wordcraft_doc::Document::new() };
-                    let mut app = WordApp::new(Session::new(doc), services(inbox.clone(), cc.egui_ctx.clone(), dirty));
+                    let embedded = query().contains("siraaj");
+                    let mut app = WordApp::new(Session::new(doc), services(inbox.clone(), cc.egui_ctx.clone(), dirty, embedded));
                     app.autosave = false;
-                    Ok(Box::new(WebShell { app, inbox }))
+                    let bridge = if embedded {
+                        let (b, rx) = bridge::start(inbox.clone(), cc.egui_ctx.clone());
+                        app = app.with_control(rx);
+                        app.session.chat = Some(b.chat.clone());
+                        Some(b)
+                    } else {
+                        None
+                    };
+                    Ok(Box::new(WebShell { app, inbox, bridge }))
                 }),
             )
             .await;
@@ -72,6 +83,7 @@ fn query() -> String {
 struct WebShell {
     app: WordApp,
     inbox: Inbox,
+    bridge: Option<bridge::Bridge>,
 }
 
 impl eframe::App for WebShell {
@@ -92,6 +104,9 @@ impl eframe::App for WebShell {
             });
         }
         self.app.logic(ctx);
+        if let Some(b) = &self.bridge {
+            b.poll_replies();
+        }
     }
 
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
@@ -150,7 +165,7 @@ fn listen_for_pasted_pictures(inbox: Inbox, ctx: egui::Context) -> Result<(), St
 }
 
 /// `dirty` is the flag the `beforeunload` guard reads ([`guard_unload`]).
-fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>) -> Services {
+fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>, embedded: bool) -> Services {
     let open_inbox = inbox.clone();
     Services {
         open_async: Some(Box::new(move |purpose: &str| {
@@ -174,10 +189,15 @@ fn services(inbox: Inbox, ctx: egui::Context, dirty: Rc<Cell<bool>>) -> Services
         })),
         // Exports ask for a name; the browser decides where the download goes.
         pick_save: Some(Box::new(|name: &str| Some(name.to_string()))),
-        download: Some(Box::new(download)),
+        download: Some(if embedded { Box::new(bridge::save_to_parent) } else { Box::new(download) }),
         print: Some(Box::new(print_pdf)),
         inbox: Some(inbox),
-        on_dirty: Some(Box::new(move |d| dirty.set(d))),
+        on_dirty: Some(Box::new(move |d| {
+            dirty.set(d);
+            if embedded {
+                bridge::report_dirty(d);
+            }
+        })),
         ..Default::default()
     }
 }
