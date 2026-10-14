@@ -59,10 +59,13 @@ pub struct Bridge {
 }
 
 fn post(msg: &JsValue, transfer: Option<&JsValue>) {
-    let Some(parent) = web_sys::window().and_then(|w| w.parent().ok().flatten()) else { return };
+    let Some(window) = web_sys::window() else { return };
+    let Some(parent) = window.parent().ok().flatten() else { return };
+    // The host page is served from the same origin as the editor; never broadcast to others.
+    let Ok(origin) = window.location().origin() else { return };
     let _ = match transfer {
-        Some(t) => parent.post_message_with_transfer(msg, "*", &js_sys::Array::of1(t)),
-        None => parent.post_message(msg, "*"),
+        Some(t) => parent.post_message_with_transfer(msg, &origin, &js_sys::Array::of1(t)),
+        None => parent.post_message(msg, &origin),
     };
 }
 
