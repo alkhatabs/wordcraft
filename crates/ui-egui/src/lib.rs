@@ -211,6 +211,8 @@ pub struct WordApp {
     sent_title: String,
     pub quit_requested: bool,
     pub autosave: bool,
+    /// Hosted inside another page (Siraaj): no title bar, mode or comments buttons.
+    pub embedded: bool,
     pub word_count: (u64, usize),
     last_autosave: f64,
     /// The document whose chat log is attached (see `chat_log::sync`).
@@ -285,6 +287,7 @@ impl WordApp {
             sent_title: String::new(),
             quit_requested: false,
             autosave: true,
+            embedded: false,
             word_count: (0, 0),
             last_autosave: 0.0,
             equation_prev_tab: None,
@@ -937,7 +940,9 @@ impl WordApp {
         if self.ui.backstage {
             backstage::show(self, ui);
         } else {
-            chrome::title_bar(self, ui);
+            if !self.embedded {
+                chrome::title_bar(self, ui);
+            }
             ribbon::show(self, ui);
             chrome::status_bar(self, ui);
             chat_pane::show(self, ui);

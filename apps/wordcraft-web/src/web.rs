@@ -53,6 +53,7 @@ pub fn start() {
                     let embedded = query().contains("siraaj");
                     let mut app = WordApp::new(Session::new(doc), services(inbox.clone(), cc.egui_ctx.clone(), dirty, embedded));
                     app.autosave = false;
+                    app.embedded = embedded;
                     let bridge = if embedded {
                         let (b, rx) = bridge::start(inbox.clone(), cc.egui_ctx.clone());
                         app = app.with_control(rx);
