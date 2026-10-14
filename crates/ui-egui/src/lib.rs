@@ -950,6 +950,9 @@ impl WordApp {
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
                 canvas::show(self, ui);
             });
+            if self.embedded {
+                review_banner(self, &ctx);
+            }
         }
         dialogs::show(self, &ctx);
         zotero::show_alert(self, &ctx);
@@ -2557,5 +2560,37 @@ mod tests {
         a.run("ui.openRecipientList", json!({})).unwrap();
         a.run("format.bold", json!({})).unwrap();
         assert!(!a.recipient_list_pending);
+    }
+}
+
+/// Embedded in a host page, pending tracked changes show a small prompt at the top of the canvas
+/// (under the ruler) instead of making the reader find Review › Accept. It goes away once they
+/// accept or reject, which settles every change.
+fn review_banner(app: &mut WordApp, ctx: &egui::Context) {
+    if app.session.doc.revisions.is_empty() {
+        return;
+    }
+    let Some(area) = app.canvas.canvas_rect else { return };
+    let t = theme::Tokens::get(ctx);
+    let mut choice = None;
+    egui::Area::new(egui::Id::new("review_banner"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(egui::pos2(area.center().x, area.min.y + 8.0))
+        .pivot(egui::Align2::CENTER_TOP)
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).fill(t.canvas).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Review the tracked changes");
+                    if ui.button("Accept all").clicked() {
+                        choice = Some("review.acceptAll");
+                    }
+                    if ui.button("Reject all").clicked() {
+                        choice = Some("review.rejectAll");
+                    }
+                });
+            });
+        });
+    if let Some(id) = choice {
+        let _ = app.run(id, serde_json::json!({}));
     }
 }
