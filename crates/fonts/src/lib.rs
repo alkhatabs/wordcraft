@@ -59,6 +59,16 @@ pub fn chinese_fonts() -> impl Iterator<Item = &'static CraftFont> {
     CRAFT_FONTS.iter().filter(|f| f.scripts.contains(&"Hans"))
 }
 
+/// Arabic faces in document-fallback order, Regular first. The web build has no system fonts to
+/// fall back to, so a document with Arabic in it draws nothing but boxes unless one of these is
+/// loaded; the native build finds the same family through its system scan, which prefers the
+/// list in `fontdb::RTL_FALLBACKS`. Empty without craft-fonts.
+pub fn arabic_document_fonts() -> Vec<&'static CraftFont> {
+    let mut v: Vec<_> = CRAFT_FONTS.iter().filter(|f| f.scripts.contains(&"Arab")).collect();
+    v.sort_by_key(|f| f.style != "Regular");
+    v
+}
+
 /// The CJK interface faces, Regular styles only (the UI fakes no bold): the Japanese UI face and
 /// the Chinese face, Chinese first when `prefer_hans` (a Chinese interface), Japanese first
 /// otherwise. Mixing the two within a line would mix glyph styles, so the first face should

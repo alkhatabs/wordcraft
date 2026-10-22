@@ -44,18 +44,31 @@ const REQUIRED_SCRIPTS: &[&str] = &["Jpan", "Hans"];
 
 /// One `CraftFont { .. }` initialiser per manifest line, and the scripts the embedded fonts cover.
 fn craft_fonts(dir: &std::path::Path) -> Result<(String, Vec<String>), String> {
-    let manifest = dir.join("fonts/manifest.txt");
-    println!("cargo::rerun-if-changed={}", manifest.display());
-    let text = std::fs::read_to_string(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
-    let wasm = std::env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|a| a == "wasm32");
     let mut out = String::new();
     let mut covered = Vec::new();
+    // The Latin stand-ins for Office fonts are optional within craft-fonts (older checkouts lack them).
+    let latin = dir.join("fonts/latin-manifest.txt");
+    println!("cargo::rerun-if-changed={}", latin.display());
+    if latin.exists() {
+        manifest(dir, &latin, &mut out, &mut covered)?;
+    }
+    manifest(dir, &dir.join("fonts/manifest.txt"), &mut out, &mut covered)?;
+    Ok((out, covered))
+}
+
+fn manifest(dir: &std::path::Path, manifest: &std::path::Path, out: &mut String, covered: &mut Vec<String>) -> Result<(), String> {
+    println!("cargo::rerun-if-changed={}", manifest.display());
+    let text = std::fs::read_to_string(manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
+    let wasm = std::env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|a| a == "wasm32");
     for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
         let f: Vec<&str> = line.split(" | ").map(str::trim).collect();
         let [family, style, file, scripts, ..] = f.as_slice() else {
             return Err(format!("malformed manifest line: {line}"));
         };
-        if wasm && !(*family == "BIZ UDPGothic" && *style == "Regular") {
+        // Noto Sans Arabic stays in for wasm too: without a face covering `Arab` the editor lays the
+        // text out right-to-left and then draws every Arabic letter as a box. DeckCraft keeps the same
+        // face for the same reason. One face, about 250 KB, against Arabic that no one can read.
+        if wasm && !matches!((*family, *style), ("BIZ UDPGothic", "Regular") | ("Carlito", "Regular" | "Bold") | ("Arimo" | "Gelasio", "Variable") | ("Noto Sans Arabic", "Regular")) {
             continue;
         }
         let path = dir.join(file).canonicalize().map_err(|e| format!("{file}: {e}"))?;
@@ -69,5 +82,5 @@ fn craft_fonts(dir: &std::path::Path) -> Result<(String, Vec<String>), String> {
             path.display().to_string(),
         );
     }
-    Ok((out, covered))
+    Ok(())
 }

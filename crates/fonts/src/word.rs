@@ -28,7 +28,8 @@ fn substitutes(family: &str) -> &'static [&'static str] {
     const SANS: &[&str] = &["Carlito", "Helvetica Neue", "Arial", "Liberation Sans", "Noto Sans", "DejaVu Sans", "Source Sans 3"];
     const SERIF: &[&str] = &["Caladea", "Times New Roman", "Liberation Serif", "Georgia", "Noto Serif", "DejaVu Serif", "Source Serif 4"];
     const MONO: &[&str] = &["Courier New", "Liberation Mono", "Menlo", "Consolas", "DejaVu Sans Mono", "JetBrains Mono"];
-    const ARIAL: &[&str] = &["Liberation Sans", "Helvetica", "Helvetica Neue", "Arimo", "Source Sans 3"];
+    const ARIAL: &[&str] = &["Arimo", "Liberation Sans", "Helvetica", "Helvetica Neue", "Source Sans 3"];
+    const GEORGIA: &[&str] = &["Gelasio", "Caladea", "Times New Roman", "Liberation Serif", "Georgia", "Noto Serif", "DejaVu Serif", "Source Serif 4"];
     const TIMES: &[&str] = &["Liberation Serif", "Times", "Tinos", "Source Serif 4"];
     const SYMBOL: &[&str] = &["Apple Symbols", "Segoe UI Symbol", "DejaVu Sans", "Noto Sans Symbols", "Source Sans 3"];
     // Persian / Arabic document fonts. Naskh (book) faces such as B Nazanin, B Lotus, B Zar and
@@ -48,9 +49,9 @@ fn substitutes(family: &str) -> &'static [&'static str] {
         "times new roman" | "times" => TIMES,
         "courier new" | "courier" | "consolas" | "lucida console" | "cascadia code" | "cascadia mono" => MONO,
         "symbol" | "wingdings" | "segoe ui symbol" | "webdings" => SYMBOL,
+        "georgia" => GEORGIA,
         "cambria"
         | "cambria math"
-        | "georgia"
         | "garamond"
         | "book antiqua"
         | "palatino linotype"
@@ -157,6 +158,14 @@ fn style_name(bold: bool, italic: bool) -> &'static str {
     }
 }
 
+/// Is `twin` the open font made to match `family` metric for metric?
+fn is_metric_twin(family: &str, twin: &str) -> bool {
+    matches!(
+        (family.to_ascii_lowercase().as_str(), twin),
+        ("calibri" | "calibri light", "Carlito") | ("arial" | "helvetica", "Arimo") | ("georgia", "Gelasio")
+    )
+}
+
 /// Resolve `family` with bold/italic to a face (memoised).
 pub fn resolve(family: &str, bold: bool, italic: bool) -> Resolved {
     static CACHE: OnceLock<Mutex<HashMap<(String, bool, bool), Resolved>>> = OnceLock::new();
@@ -170,7 +179,8 @@ pub fn resolve(family: &str, bold: bool, italic: bool) -> Resolved {
         (family.to_string(), false)
     } else {
         let s = substitutes(family).iter().find(|s| db.has_family(s)).copied().unwrap_or(crate::FALLBACK_FAMILY);
-        (s.to_string(), true)
+        // A metric-compatible twin draws the same lines, so the document looks as authored.
+        (s.to_string(), !is_metric_twin(family, s))
     };
     let face = db.face(&fam, style_name(bold, italic));
     let r = Resolved { synth_bold: bold && face.weight < 600.0, synth_italic: italic && !face.italic, substituted, face: FaceRef::of(&face) };
