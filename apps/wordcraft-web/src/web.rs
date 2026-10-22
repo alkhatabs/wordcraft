@@ -62,7 +62,7 @@ pub fn start() {
                     } else {
                         None
                     };
-                    Ok(Box::new(WebShell { app, inbox, bridge }))
+                    Ok(Box::new(WebShell { app, inbox, bridge, selection: None }))
                 }),
             )
             .await;
@@ -85,6 +85,8 @@ struct WebShell {
     app: WordApp,
     inbox: Inbox,
     bridge: Option<bridge::Bridge>,
+    /// Last body-block range sent to the host, so a change is reported once.
+    selection: Option<(usize, usize)>,
 }
 
 impl eframe::App for WebShell {
@@ -107,6 +109,14 @@ impl eframe::App for WebShell {
         self.app.logic(ctx);
         if let Some(b) = &self.bridge {
             b.poll_replies();
+            let sel = &self.app.session.sel;
+            let (from, to) = sel.ordered();
+            let blocks = (!sel.is_collapsed() && from.story == wordcraft_doc::StoryRef::Body && to.story == wordcraft_doc::StoryRef::Body)
+                .then(|| (from.path.0.first().copied().unwrap_or(0) as usize, to.path.0.first().copied().unwrap_or(0) as usize));
+            if blocks != self.selection {
+                bridge::report_selection(blocks);
+                self.selection = blocks;
+            }
         }
     }
 

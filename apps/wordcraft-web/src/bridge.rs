@@ -9,7 +9,8 @@
 //!   request; as `agent` it goes through the chat gate (tracked changes under the agent's name).
 //!
 //! Editor → parent: `siraaj.ready`, `siraaj.reply {id, reply}`, `siraaj.saved {name, bytes}`,
-//! `siraaj.dirty {dirty}`.
+//! `siraaj.dirty {dirty}`, `siraaj.selection {first, last}` (top-level body blocks the selection
+//! covers; both -1 when nothing is selected).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -100,6 +101,12 @@ pub fn save_to_parent(name: &str, bytes: &[u8]) -> Result<(), String> {
 
 pub fn report_dirty(dirty: bool) {
     post(&message("siraaj.dirty", &[("dirty", dirty.into())]), None);
+}
+
+/// The body blocks a selection covers, or `None` for a caret or a selection outside the body.
+pub fn report_selection(blocks: Option<(usize, usize)>) {
+    let (first, last) = blocks.map_or((-1.0, -1.0), |(a, b)| (a as f64, b as f64));
+    post(&message("siraaj.selection", &[("first", first.into()), ("last", last.into())]), None);
 }
 
 /// Starts the listener. Control requests arrive on the returned receiver (give it to
